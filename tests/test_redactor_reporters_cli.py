@@ -59,6 +59,34 @@ class TestRedactor(unittest.TestCase):
             self.assertIn("941**", content)
             self.assertIn("20-29", content)
 
+    def test_redact_structured_json_generalize_and_in_place_atomic_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            json_path = Path(tmpdir) / "cohort.json"
+            json_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "email": "maya@northstar-clinic.org",
+                            "zip_code": "94107",
+                            "age": 28,
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            summary = redact_file(
+                json_path,
+                json_path,
+                mode="generalize",
+                generalize_cols=["zip_code", "age"],
+            )
+            self.assertEqual(summary.replacements, 1)
+            self.assertEqual(summary.generalized_cells, 2)
+            loaded = json.loads(json_path.read_text(encoding="utf-8"))
+            self.assertEqual(loaded[0]["email"], "[REDACTED:EMAIL]")
+            self.assertEqual(loaded[0]["zip_code"], "941**")
+            self.assertEqual(loaded[0]["age"], "20-29")
+
 
 class TestCLIAndReporters(unittest.TestCase):
     def test_end_to_end_demo_scan_sarif_and_audit(self) -> None:
