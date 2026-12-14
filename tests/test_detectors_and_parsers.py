@@ -58,6 +58,10 @@ class TestDetectors(unittest.TestCase):
         self.assertEqual(len(real_like), 1)
         self.assertEqual(real_like[0].category, "GENERIC_SECRET")
 
+        prefixed = scan_text("PROD_API_KEY=K9mP2xQ7vL4nR8tW1bC6zY3fJ5hD0sA")
+        self.assertEqual(len(prefixed), 1)
+        self.assertEqual(prefixed[0].category, "GENERIC_SECRET")
+
     def test_detects_aws_and_jwt_patterns(self) -> None:
         aws_candidate = "AKIA" + "IOSFODNN7EXAMPLE"
         jwt_candidate = (

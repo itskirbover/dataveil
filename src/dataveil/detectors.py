@@ -34,7 +34,7 @@ PRIVATE_KEY_RE = re.compile(
     r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"
 )
 GENERIC_SECRET_RE = re.compile(
-    r"(?i)\b(?:api[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|"
+    r"(?i)\b[A-Za-z0-9_-]*(?:api[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|"
     r"client[_-]?secret|password|passwd|private[_-]?token)\b\s*[:=]\s*['\"]?"
     r"([A-Za-z0-9_\-/+=]{16,128})['\"]?"
 )
