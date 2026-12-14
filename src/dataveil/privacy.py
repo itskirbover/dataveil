@@ -135,15 +135,46 @@ def audit_reidentification(
     max_risky_examples: int = 5,
 ) -> PrivacyAuditReport:
     """Compute k-anonymity, distinct l-diversity, and prosecutor risk metrics."""
+    if not quasi_identifiers:
+        raise ValueError("At least one quasi-identifier column is required for privacy auditing.")
+
     total_rows = len(rows)
+    if total_rows == 0:
+        return PrivacyAuditReport(
+            total_rows=0,
+            quasi_identifiers=list(quasi_identifiers),
+            sensitive_column=sensitive_column,
+            equivalence_class_count=0,
+            k_anonymity=0,
+            l_diversity=0 if sensitive_column is not None else None,
+            unique_row_count=0,
+            uniqueness_rate=0.0,
+            worst_case_prosecutor_risk=0.0,
+            average_prosecutor_risk=0.0,
+            k_threshold=k_threshold,
+            l_threshold=l_threshold,
+            status="WARN",
+            risky_classes=[],
+            recommendations=["Dataset contains 0 rows; add data before running re-identification audit."],
+        )
+
+    available_cols = set().union(*(row.keys() for row in rows))
+    missing_qids = [col for col in quasi_identifiers if col not in available_cols]
+    if missing_qids:
+        raise ValueError(
+            f"Quasi-identifier column(s) not found in dataset: {', '.join(missing_qids)}"
+        )
+    if sensitive_column is not None and sensitive_column not in available_cols:
+        raise ValueError(f"Sensitive column not found in dataset: {sensitive_column}")
+
     class_counts: Counter[tuple[str, ...]] = Counter()
     sensitive_by_class: dict[tuple[str, ...], set[str]] = defaultdict(set)
 
     for row in rows:
-        key = tuple(row.get(col, "").strip() for col in quasi_identifiers)
+        key = tuple(str(row.get(col, "")).strip() or "<MISSING>" for col in quasi_identifiers)
         class_counts[key] += 1
         if sensitive_column is not None:
-            sensitive_by_class[key].add(row.get(sensitive_column, "").strip())
+            sensitive_by_class[key].add(str(row.get(sensitive_column, "")).strip() or "<MISSING>")
 
     min_k = min(class_counts.values())
     unique_rows = sum(count for count in class_counts.values() if count == 1)

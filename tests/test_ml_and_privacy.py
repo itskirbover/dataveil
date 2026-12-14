@@ -98,6 +98,25 @@ class TestPrivacyMetrics(unittest.TestCase):
         sens = suggest_sensitive_column(cols, exclude=set(qids))
         self.assertEqual(sens, "diagnosis")
 
+    def test_empty_dataset_and_missing_columns_are_handled_safely(self) -> None:
+        empty_report = audit_reidentification([], ["zip_code", "age"])
+        self.assertEqual(empty_report.total_rows, 0)
+        self.assertEqual(empty_report.k_anonymity, 0)
+        self.assertEqual(empty_report.status, "WARN")
+
+        with self.assertRaises(ValueError):
+            audit_reidentification([{"zip_code": "94107"}], [])
+
+        with self.assertRaises(ValueError):
+            audit_reidentification([{"zip_code": "94107"}], ["nonexistent_col"])
+
+        with self.assertRaises(ValueError):
+            audit_reidentification(
+                [{"zip_code": "94107"}],
+                ["zip_code"],
+                sensitive_column="missing_sensitive",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
