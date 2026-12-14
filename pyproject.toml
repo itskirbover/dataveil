@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dataveil"
+version = "0.1.0"
+description = "Offline, zero-dependency ML dataset privacy auditor, PII/secret scanner, and anonymizer in pure Python"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "itskirbover" }]
+keywords = ["privacy", "pii", "cybersecurity", "machine-learning", "k-anonymity", "redaction", "sarif"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+]
+
+[project.scripts]
+dataveil = "dataveil.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
