@@ -149,6 +149,32 @@ class TestCLIAndReporters(unittest.TestCase):
                 )
             self.assertTrue(safe_csv.exists())
 
+    def test_skips_binary_files_and_supports_ci_exit_codes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            demo_dir = root / "demo"
+            generate_demo_dataset(demo_dir)
+            (demo_dir / "weights.dat").write_bytes(b"\x00\x01\x02binary-blob\x00")
+
+            with redirect_stdout(io.StringIO()):
+                code_scan_fail = main(["scan", str(demo_dir), "--fail-on-findings"])
+            self.assertEqual(code_scan_fail, 1)
+
+            with redirect_stdout(io.StringIO()):
+                code_audit_fail = main(
+                    [
+                        "audit",
+                        str(demo_dir / "patients_raw.csv"),
+                        "--quasi-ids",
+                        "zip_code,age,gender",
+                        "--fail-on-status",
+                        "fail",
+                    ]
+                )
+            self.assertEqual(code_audit_fail, 1)
+
+            self.assertEqual(main(["scan", str(root / "does_not_exist.csv")]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -64,6 +64,8 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         rendered = format_scan_text(all_findings, len(files))
 
     _write_or_print(rendered, args.output)
+    if args.fail_on_findings and all_findings:
+        return 1
     return 0
 
 
@@ -103,6 +105,10 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         rendered = format_audit_text(report, str(target))
 
     _write_or_print(rendered, args.output)
+    if args.fail_on_status == "fail" and report.status == "FAIL":
+        return 1
+    if args.fail_on_status == "warn" and report.status in {"WARN", "FAIL"}:
+        return 1
     return 0
 
 
@@ -174,6 +180,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Disable the Naive Bayes context classifier",
     )
+    scan_p.add_argument(
+        "--fail-on-findings",
+        action="store_true",
+        help="Return exit code 1 when one or more findings are reported (for CI/pre-commit)",
+    )
     scan_p.set_defaults(func=_cmd_scan)
 
     audit_p = subparsers.add_parser(
@@ -196,6 +207,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Report output format (default: text)",
     )
     audit_p.add_argument("--output", help="Optional path to write report file")
+    audit_p.add_argument(
+        "--fail-on-status",
+        choices=("none", "fail", "warn"),
+        default="none",
+        help="Return exit code 1 when audit status meets threshold (default: none)",
+    )
     audit_p.set_defaults(func=_cmd_audit)
 
     redact_p = subparsers.add_parser(
@@ -237,7 +254,11 @@ def main(argv: list[str] | None = None) -> int:
     """Entry point for the dataveil CLI."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
