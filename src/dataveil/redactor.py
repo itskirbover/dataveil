@@ -6,6 +6,8 @@ import csv
 import hashlib
 import hmac
 import json
+import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -156,6 +158,21 @@ def _redact_json_object(
     return obj, 0, 0
 
 
+def _atomic_write_text(output_path: Path, content: str) -> None:
+    """Write text to a sibling temporary file then atomically replace output_path."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(output_path.parent), prefix=".dataveil_tmp_")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(content)
+        os.replace(tmp_path, output_path)
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink()
+        raise
+
+
 def redact_file(
     input_path: Path,
     output_path: Path,
@@ -198,10 +215,18 @@ def redact_file(
                     new_row[col] = redacted
                 rows_out.append(new_row)
 
-        with output_path.open("w", encoding="utf-8", newline="") as dst:
-            writer = csv.DictWriter(dst, fieldnames=fieldnames, delimiter=delimiter)
-            writer.writeheader()
-            writer.writerows(rows_out)
+        fd, tmp_name = tempfile.mkstemp(dir=str(output_path.parent), prefix=".dataveil_tmp_")
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as dst:
+                writer = csv.DictWriter(dst, fieldnames=fieldnames, delimiter=delimiter)
+                writer.writeheader()
+                writer.writerows(rows_out)
+            os.replace(tmp_path, output_path)
+        except Exception:
+            if tmp_path.exists():
+                tmp_path.unlink()
+            raise
 
     elif suffix in {".jsonl", ".ndjson"}:
         lines_out: list[str] = []
@@ -229,7 +254,32 @@ def redact_file(
                     )
                     replacements += rep
                     lines_out.append(redacted)
-        output_path.write_text("\n".join(lines_out) + ("\n" if lines_out else ""), encoding="utf-8")
+        _atomic_write_text(
+            output_path,
+            "\n".join(lines_out) + ("\n" if lines_out else ""),
+        )
+
+    elif suffix == ".json":
+        raw_text = input_path.read_text(encoding="utf-8", errors="replace")
+        try:
+            parsed = json.loads(raw_text)
+            new_obj, rep, gen = _redact_json_object(
+                parsed,
+                mode=mode,
+                salt=salt,
+                generalize_cols=gen_set,
+            )
+            replacements += rep
+            generalized_cells += gen
+            rendered = json.dumps(new_obj, indent=2, ensure_ascii=False) + "\n"
+        except json.JSONDecodeError:
+            rendered, rep = redact_string(
+                raw_text,
+                mode="pseudonymize" if mode == "pseudonymize" else "mask",
+                salt=salt,
+            )
+            replacements += rep
+        _atomic_write_text(output_path, rendered)
 
     else:
         raw_text = input_path.read_text(encoding="utf-8", errors="replace")
@@ -239,7 +289,7 @@ def redact_file(
             salt=salt,
         )
         replacements += rep
-        output_path.write_text(redacted, encoding="utf-8")
+        _atomic_write_text(output_path, redacted)
 
     return RedactionSummary(
         input_path=str(input_path),

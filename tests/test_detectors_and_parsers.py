@@ -70,6 +70,12 @@ class TestDetectors(unittest.TestCase):
         self.assertIn("AWS_ACCESS_KEY", categories)
         self.assertIn("JWT_TOKEN", categories)
 
+    def test_deduplicates_overlapping_secret_spans(self) -> None:
+        aws_candidate = "A" + "KIA9Z8X7C6V5B4N3M2Q"
+        findings = scan_text(f"api_key={aws_candidate}")
+        self.assertEqual(len(findings), 1)
+        self.assertEqual(findings[0].category, "AWS_ACCESS_KEY")
+
 
 class TestParsers(unittest.TestCase):
     def test_flatten_nested_json(self) -> None:

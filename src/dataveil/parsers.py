@@ -58,12 +58,24 @@ BINARY_EXTENSIONS = {
 }
 
 
+def is_binary_file(path: Path, sample_bytes: int = 2048) -> bool:
+    """Detect binary files without relying solely on file extension via null-byte sniffing."""
+    try:
+        with path.open("rb") as handle:
+            chunk = handle.read(sample_bytes)
+    except OSError:
+        return True
+    return b"\x00" in chunk
+
+
 def discover_files(target: Path) -> list[Path]:
     """Return sorted list of scannable text/dataset files under target."""
-    if target.is_file():
-        return [target]
     if not target.exists():
         raise FileNotFoundError(f"Path not found: {target}")
+    if target.is_file():
+        if target.suffix.lower() in BINARY_EXTENSIONS or is_binary_file(target):
+            return []
+        return [target]
 
     found: list[Path] = []
     for path in sorted(target.rglob("*")):
@@ -72,6 +84,8 @@ def discover_files(target: Path) -> list[Path]:
         if not path.is_file():
             continue
         if path.suffix.lower() in BINARY_EXTENSIONS:
+            continue
+        if is_binary_file(path):
             continue
         found.append(path)
     return found

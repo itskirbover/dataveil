@@ -59,6 +59,34 @@ class TestRedactor(unittest.TestCase):
             self.assertIn("941**", content)
             self.assertIn("20-29", content)
 
+    def test_redact_structured_json_generalize_and_in_place_atomic_write(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            json_path = Path(tmpdir) / "cohort.json"
+            json_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "email": "maya@northstar-clinic.org",
+                            "zip_code": "94107",
+                            "age": 28,
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            summary = redact_file(
+                json_path,
+                json_path,
+                mode="generalize",
+                generalize_cols=["zip_code", "age"],
+            )
+            self.assertEqual(summary.replacements, 1)
+            self.assertEqual(summary.generalized_cells, 2)
+            loaded = json.loads(json_path.read_text(encoding="utf-8"))
+            self.assertEqual(loaded[0]["email"], "[REDACTED:EMAIL]")
+            self.assertEqual(loaded[0]["zip_code"], "941**")
+            self.assertEqual(loaded[0]["age"], "20-29")
+
 
 class TestCLIAndReporters(unittest.TestCase):
     def test_end_to_end_demo_scan_sarif_and_audit(self) -> None:
@@ -120,6 +148,32 @@ class TestCLIAndReporters(unittest.TestCase):
                     0,
                 )
             self.assertTrue(safe_csv.exists())
+
+    def test_skips_binary_files_and_supports_ci_exit_codes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            demo_dir = root / "demo"
+            generate_demo_dataset(demo_dir)
+            (demo_dir / "weights.dat").write_bytes(b"\x00\x01\x02binary-blob\x00")
+
+            with redirect_stdout(io.StringIO()):
+                code_scan_fail = main(["scan", str(demo_dir), "--fail-on-findings"])
+            self.assertEqual(code_scan_fail, 1)
+
+            with redirect_stdout(io.StringIO()):
+                code_audit_fail = main(
+                    [
+                        "audit",
+                        str(demo_dir / "patients_raw.csv"),
+                        "--quasi-ids",
+                        "zip_code,age,gender",
+                        "--fail-on-status",
+                        "fail",
+                    ]
+                )
+            self.assertEqual(code_audit_fail, 1)
+
+            self.assertEqual(main(["scan", str(root / "does_not_exist.csv")]), 2)
 
 
 if __name__ == "__main__":
