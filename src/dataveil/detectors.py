@@ -232,6 +232,36 @@ DEFAULT_RULES: tuple[DetectionRule, ...] = (
 )
 
 
+SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+
+
+def _deduplicate_overlapping_spans(findings: list[Finding]) -> list[Finding]:
+    """Keep the strongest finding when multiple rules match overlapping character spans."""
+    if len(findings) <= 1:
+        return findings
+
+    ranked = sorted(
+        findings,
+        key=lambda f: (
+            SEVERITY_RANK.get(f.severity, 0),
+            f.confidence,
+            f.end_column - f.column,
+        ),
+        reverse=True,
+    )
+    kept: list[Finding] = []
+    for candidate in ranked:
+        overlaps = any(
+            not (candidate.end_column <= existing.column or candidate.column >= existing.end_column)
+            for existing in kept
+        )
+        if not overlaps:
+            kept.append(candidate)
+
+    kept.sort(key=lambda f: (f.column, f.end_column))
+    return kept
+
+
 def scan_text(
     text: str,
     *,
@@ -240,7 +270,7 @@ def scan_text(
     field_name: str | None = None,
     rules: tuple[DetectionRule, ...] = DEFAULT_RULES,
 ) -> list[Finding]:
-    """Scan a single string value and return all matching findings."""
+    """Scan a single string value and return all non-overlapping matching findings."""
     findings: list[Finding] = []
     if not text:
         return findings
@@ -278,7 +308,7 @@ def scan_text(
                     reason=reason,
                 )
             )
-    return findings
+    return _deduplicate_overlapping_spans(findings)
 
 
 def scan_record(
