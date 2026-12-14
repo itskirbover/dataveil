@@ -91,7 +91,7 @@ When preparing CSV/JSONL training datasets, fine-tuning logs, or evaluation sets
 ```bash
 git clone https://github.com/itskirbover/dataveil.git
 cd dataveil
-python3 -m pip install --no-build-isolation --no-deps -e .
+python3 -m pip install -e .
 ```
 
 Or run directly without installing:
